@@ -1,0 +1,37 @@
+FROM --platform=linux/amd64 python:3.11-slim
+
+# Install system dependencies for IBM DB2 client
+RUN apt-get update && apt-get install -y \
+    gcc \
+    g++ \
+    make \
+    libxml2 \
+    libpam0g \
+    && rm -rf /var/lib/apt/lists/*
+
+# Copy pre-downloaded DB2 client driver and Python package
+WORKDIR /opt
+COPY linuxx64_odbc_cli.tar.gz .
+RUN tar -xzf linuxx64_odbc_cli.tar.gz && rm linuxx64_odbc_cli.tar.gz
+
+# Set DB2 environment variables
+ENV IBM_DB_HOME=/opt/clidriver
+ENV LD_LIBRARY_PATH=/opt/clidriver/lib
+
+# Copy and install pre-downloaded ibm_db package
+COPY ibm_db-*.tar.gz /tmp/
+RUN pip install --no-cache-dir /tmp/ibm_db-*.tar.gz && rm -rf /tmp/*
+
+# DB2 Connection Credentials
+ENV DB2_HOST=AXSCGPAR0565
+ENV DB2_PORT=22020
+ENV DB2_DATABASE=F0654UR1
+ENV DB2_USER=pmuat
+ENV DB2_PASSWORD=pmuat123
+
+# Copy Python script
+WORKDIR /app
+COPY db2_query.py .
+
+# Run and keep alive
+ENTRYPOINT ["/bin/sh", "-c", "python db2_query.py \"$@\" && tail -f /dev/null", "--"]

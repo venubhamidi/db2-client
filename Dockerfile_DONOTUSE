@@ -1,0 +1,48 @@
+FROM --platform=linux/amd64 python:3.11-slim
+
+# Install system dependencies for IBM DB2 client
+RUN apt-get update && apt-get install -y \
+    ca-certificates \
+    curl \
+    gcc \
+    g++ \
+    make \
+    libxml2 \
+    libpam0g \
+    ksh \
+    && rm -rf /var/lib/apt/lists/*
+
+# Download and install IBM DB2 client
+WORKDIR /opt
+RUN curl -k -L -o linuxx64_odbc_cli.tar.gz https://public.dhe.ibm.com/ibmdl/export/pub/software/data/db2/drivers/odbc_cli/linuxx64_odbc_cli.tar.gz \
+    && tar -xzf linuxx64_odbc_cli.tar.gz \
+    && rm linuxx64_odbc_cli.tar.gz
+
+# Set DB2 environment variables BEFORE installing ibm_db
+ENV IBM_DB_HOME=/opt/clidriver
+ENV LD_LIBRARY_PATH=/opt/clidriver/lib
+
+# Configure pip to bypass SSL verification
+ENV PIP_TRUSTED_HOST="pypi.org pypi.python.org files.pythonhosted.org"
+ENV PYTHONHTTPSVERIFY=0
+
+# Download and install Python DB2 driver (needs IBM_DB_HOME set)
+RUN pip download --no-cache-dir \
+    --trusted-host pypi.org \
+    --trusted-host pypi.python.org \
+    --trusted-host files.pythonhosted.org \
+    --dest /tmp \
+    ibm_db && \
+    pip install --no-cache-dir /tmp/ibm_db*.whl && \
+    rm -rf /tmp/*
+
+# DB2 Connection Credentials (from .env file)
+
+# Set working directory
+WORKDIR /app
+
+# Copy Python script
+COPY db2_query.py .
+
+# Set the entrypoint to run the script with arguments and keep container alive
+ENTRYPOINT ["/bin/sh", "-c", "python db2_query.py \"$@\" && tail -f /dev/null", "--"]

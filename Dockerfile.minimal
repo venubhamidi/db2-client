@@ -1,0 +1,41 @@
+FROM --platform=linux/amd64 python:3.11-slim AS builder
+
+# Install build dependencies
+RUN apt-get update && apt-get install -y \
+    wget gcc g++ make \
+    && rm -rf /var/lib/apt/lists/*
+
+# Download DB2 client
+WORKDIR /opt
+RUN wget -q https://public.dhe.ibm.com/ibmdl/export/pub/software/data/db2/drivers/odbc_cli/linuxx64_odbc_cli.tar.gz \
+    && tar -xzf linuxx64_odbc_cli.tar.gz \
+    && rm linuxx64_odbc_cli.tar.gz
+
+# Build ibm_db
+ENV IBM_DB_HOME=/opt/clidriver
+ENV LD_LIBRARY_PATH=/opt/clidriver/lib
+RUN pip install --no-cache-dir ibm_db
+
+# Final minimal image
+FROM --platform=linux/amd64 python:3.11-slim
+
+# Copy only what we need from builder
+COPY --from=builder /opt/clidriver /opt/clidriver
+COPY --from=builder /usr/local/lib/python3.11/site-packages /usr/local/lib/python3.11/site-packages
+
+# Install only runtime dependencies
+RUN apt-get update && apt-get install -y \
+    libxml2 libpam0g \
+    && rm -rf /var/lib/apt/lists/*
+
+# Set environment
+ENV IBM_DB_HOME=/opt/clidriver
+ENV LD_LIBRARY_PATH=/opt/clidriver/lib
+
+
+# Copy script
+WORKDIR /app
+COPY db2_query.py .
+
+# Run and keep alive
+ENTRYPOINT ["/bin/sh", "-c", "python db2_query.py \"$@\" && tail -f /dev/null", "--"]
